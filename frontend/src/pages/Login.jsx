@@ -30,6 +30,12 @@ export default function Login() {
       subtitle="Log in to see your balance and recent activity."
       footer={
         <>
+          <a
+            href="/tour"
+            className="mb-3 block font-medium text-emerald-800 underline underline-offset-4"
+          >
+            Take a guided tour
+          </a>
           New here?{' '}
           <Link to="/register" className="font-semibold text-emerald-800 hover:underline">
             Create a demo account

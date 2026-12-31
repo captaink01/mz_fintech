@@ -54,3 +54,18 @@ test('demo account, re-login, transfer, receipt and history', async ({ page }, i
   await snapshot('dashboard');
   expect(errors).toEqual([]);
 });
+
+test('guided tour works without a session or API', async ({ page }) => {
+  const requests = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/')) requests.push(req.url());
+  });
+  await page.goto('/tour');
+  for (const action of ['Verify recipient', 'Read receipt', 'Trace payment']) {
+    const button = page.getByRole('button', { name: action });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('main img[width="375"]').evaluate((img) => img.decode());
+  }
+  expect(requests).toEqual([]);
+});
