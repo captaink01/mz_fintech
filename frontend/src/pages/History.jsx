@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../lib/api';
-import { useAuth } from '../context/AuthContext';
 import { formatNaira, formatDate } from '../lib/format';
 import AppShell, { Card, PageHeader, StatusBadge, ChevronDownIcon } from '../components/AppShell';
 import { ErrorBanner } from '../components/AuthLayout';
@@ -10,7 +9,8 @@ const selectClass =
   'h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-4 focus:ring-emerald-600/10';
 
 export default function History() {
-  const { customer } = useAuth();
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
   const [transactions, setTransactions] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -19,30 +19,46 @@ export default function History() {
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
 
-  const fetchPage = async (page = 1) => {
-    setLoading(true); setError('');
-    try {
-      const { data } = await api.get('/transfers', {
-        params: {
-          page,
-          limit: 10,
-          type: type || undefined,
-          status: status || undefined,
-        },
-      });
-      setTransactions(data.transactions || []);
-      setPagination(data.pagination);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load history');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  function changePage(next) {
+    setLoading(true);
+    setError('');
+    setExpanded(null);
+    setPage(next);
+    setRevision((v) => v + 1);
+  }
   useEffect(() => {
-    fetchPage(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, status]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    api
+      .get('/transfers', {
+        signal,
+        params: { page, limit: 10, type: type || undefined, status: status || undefined },
+      })
+      .then(({ data }) => {
+        if (signal.aborted) return;
+        setTransactions(data.transactions);
+        setPagination(data.pagination);
+      })
+      .catch(() => {
+        if (!signal.aborted) {
+          setTransactions([]);
+          setPagination(null);
+          setError('Could not load transactions. Try again.');
+        }
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [type, status, page, revision]);
+  async function checkStatus(reference) {
+    try {
+      await api.get('/transfers/' + encodeURIComponent(reference));
+      changePage(page);
+    } catch {
+      setError('Could not check this payment. Please try later.');
+    }
+  }
 
   return (
     <AppShell>
@@ -63,9 +79,12 @@ export default function History() {
         <div className="flex gap-2">
           <select
             value={type}
-            onChange={(e) => setType(e.target.value)}
+            onChange={(e) => {
+              setType(e.target.value);
+              changePage(1);
+            }}
             aria-label="Filter by type"
-            className={selectClass}
+            className={selectClass + ' min-w-0'}
           >
             <option value="">All types</option>
             <option value="INTRA_BANK">Intra-bank</option>
@@ -73,9 +92,12 @@ export default function History() {
           </select>
           <select
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              changePage(1);
+            }}
             aria-label="Filter by status"
-            className={selectClass}
+            className={selectClass + ' min-w-0'}
           >
             <option value="">All statuses</option>
             <option value="SUCCESS">Success</option>
@@ -103,9 +125,7 @@ export default function History() {
           ) : transactions.length === 0 ? (
             <div className="px-6 py-12 text-center">
               <p className="font-medium text-slate-800">No transactions found</p>
-              <p className="mt-1 text-sm text-slate-500">
-                Try changing or clearing your filters.
-              </p>
+              <p className="mt-1 text-sm text-slate-500">Try changing or clearing your filters.</p>
             </div>
           ) : (
             transactions.map((tx) => {
@@ -144,14 +164,21 @@ export default function History() {
                     <div className="space-y-2.5 border-t border-slate-100 bg-slate-50 px-4 py-4 text-sm">
                       <Row label="Reference" value={tx.reference} mono />
                       <Row label="From" value={`${tx.senderName} · ${tx.senderAccountNumber}`} />
-                      <Row label="To" value={`${tx.receiverName} · ${tx.receiverAccountNumber} (${tx.receiverBankName})`} />
+                      <Row
+                        label="To"
+                        value={`${tx.receiverName} · ${tx.receiverAccountNumber} (${tx.receiverBankName})`}
+                      />
                       <Row label="Narration" value={tx.narration || '—'} />
-                      {tx.nibssTransactionId && (
-                        <Row label="Nibss ID" value={tx.nibssTransactionId} mono />
+                      {tx.status === 'PENDING' && (
+                        <button
+                          type="button"
+                          className="font-semibold text-emerald-800 underline"
+                          onClick={() => checkStatus(tx.reference)}
+                        >
+                          Check status
+                        </button>
                       )}
-                      {tx.failureReason && (
-                        <Row label="Failure" value={tx.failureReason} />
-                      )}
+                      {tx.failureReason && <Row label="Details" value={tx.failureReason} />}
                     </div>
                   )}
                 </div>
@@ -163,7 +190,7 @@ export default function History() {
         {pagination && pagination.pages > 1 && (
           <div className="flex items-center justify-between text-sm">
             <button
-              onClick={() => fetchPage(pagination.page - 1)}
+              onClick={() => changePage(pagination.page - 1)}
               disabled={pagination.page <= 1}
               className="h-10 rounded-xl border border-slate-200 bg-white px-4 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -173,7 +200,7 @@ export default function History() {
               Page {pagination.page} of {pagination.pages}
             </span>
             <button
-              onClick={() => fetchPage(pagination.page + 1)}
+              onClick={() => changePage(pagination.page + 1)}
               disabled={pagination.page >= pagination.pages}
               className="h-10 rounded-xl border border-slate-200 bg-white px-4 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -190,7 +217,9 @@ function Row({ label, value, mono }) {
   return (
     <div className="flex gap-3">
       <span className="w-24 shrink-0 text-slate-500">{label}</span>
-      <span className={`min-w-0 break-all text-slate-800 ${mono ? 'font-mono text-xs leading-5' : ''}`}>
+      <span
+        className={`min-w-0 [overflow-wrap:anywhere] text-slate-800 ${mono ? 'font-mono text-xs leading-5' : ''}`}
+      >
         {value}
       </span>
     </div>

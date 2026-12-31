@@ -15,9 +15,17 @@ const customerSchema = new mongoose.Schema(
     bvn: { type: String, unique: true, sparse: true },
     nin: { type: String, unique: true, sparse: true },
 
+    sessionVersion: { type: Number, default: 0 },
+    onboardingState: { type: String, enum: ['VERIFYING', 'OPENING', 'REVIEW'] },
+    pendingAccount: {
+      type: new mongoose.Schema(
+        { accountName: String, accountNumber: String, bankCode: String, balanceKobo: Number },
+        { _id: false },
+      ),
+    },
     isVerified: { type: Boolean, default: false },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 customerSchema.pre('save', async function () {

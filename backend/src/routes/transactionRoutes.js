@@ -10,7 +10,7 @@ const router = express.Router();
 
 router.use(protect);
 router.post('/', initiateTransfer);
-router.get('/', listTransactions);          // ← new: LIST (must be before /:reference)
+router.get('/', listTransactions);
 router.get('/:reference', getTransactionStatus);
 
 module.exports = router;

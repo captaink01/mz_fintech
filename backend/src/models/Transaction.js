@@ -5,7 +5,16 @@ const transactionSchema = new mongoose.Schema(
     reference: { type: String, required: true, unique: true },
     type: { type: String, enum: ['INTRA_BANK', 'INTER_BANK'], required: true },
     status: { type: String, enum: ['PENDING', 'SUCCESS', 'FAILED'], default: 'PENDING' },
-    amount: { type: Number, required: true },
+    amount: Number, // Legacy naira records only
+    amountKobo: {
+      type: Number,
+      required: true,
+      min: 100,
+      max: 100000000,
+      validate: Number.isSafeInteger,
+    },
+    idempotencyKey: { type: String, required: true },
+    nextCheckAt: Date,
     narration: { type: String, default: '' },
 
     // Sender (denormalized — the value at time of transfer)
@@ -24,9 +33,20 @@ const transactionSchema = new mongoose.Schema(
     failureReason: { type: String, default: null },
 
     // Who initiated — for data isolation queries
-    customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true, index: true },
+    customerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Customer',
+      required: true,
+      index: true,
+    },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
+transactionSchema.index(
+  { customerId: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
+);
+transactionSchema.index({ customerId: 1, createdAt: -1, _id: -1 });
+transactionSchema.index({ receiverAccountId: 1, createdAt: -1, _id: -1 });
 module.exports = mongoose.model('Transaction', transactionSchema);

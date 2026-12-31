@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useAccount } from '../hooks/useAccount';
 import api from '../lib/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import { formatNaira, formatDate } from '../lib/format';
 import AppShell, {
   Card,
@@ -17,52 +18,25 @@ import { ErrorBanner } from '../components/AuthLayout';
 
 export default function Dashboard() {
   const { customer, logout } = useAuth();
-  const navigate = useNavigate();
-
-  const [account, setAccount] = useState(null);
-  const [transactions, setTransactions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshingBalance, setRefreshingBalance] = useState(false);
+  const {
+    account,
+    loading,
+    refresh,
+    refreshing: refreshingBalance,
+    error: balanceError,
+  } = useAccount();
+  const [transactions, setTransactions] = useState(null);
   const [error, setError] = useState('');
-
-  const loadDashboard = async () => {
-    setError('');
-    try {
-      const [acctRes, txRes] = await Promise.all([
-        api.get('/accounts/me'),
-        api.get('/transfers', { params: { limit: 5 } }),
-      ]);
-      setAccount(acctRes.data.account);
-      setTransactions(txRes.data.transactions || []);
-    } catch (err) {
-      if (err.response?.status === 404) {
-        // No account yet — bounce to onboarding
-        navigate('/onboarding', { replace: true });
-        return;
-      }
-      setError(err.response?.data?.message || 'Failed to load dashboard');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadDashboard();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const controller = new AbortController();
+    api
+      .get('/transfers', { params: { limit: 5 }, signal: controller.signal })
+      .then(({ data }) => setTransactions(data.transactions))
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Could not load recent transactions.');
+      });
+    return () => controller.abort();
   }, []);
-
-  const refreshBalance = async () => {
-    setRefreshingBalance(true);
-    try {
-      const { data } = await api.get('/accounts/balance');
-      setAccount((prev) => ({ ...prev, balance: data.balance }));
-    } catch (err) {
-      setError(err.response?.data?.message || 'Balance refresh failed');
-    } finally {
-      setRefreshingBalance(false);
-    }
-  };
-
   if (loading) {
     return <PageLoader label="Loading your account…" />;
   }
@@ -93,18 +67,24 @@ export default function Dashboard() {
           </button>
         </div>
 
-        <ErrorBanner>{error}</ErrorBanner>
+        <ErrorBanner>{error || balanceError}</ErrorBanner>
 
         {/* Balance card */}
         {account && (
           <>
-            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 to-emerald-950 p-6 text-white shadow-lg shadow-emerald-900/20">
+            <section className="relative overflow-hidden rounded-3xl balance-art p-6 text-white shadow-lg shadow-emerald-900/20">
               <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-emerald-400/15 blur-2xl" />
 
               <div className="relative flex items-start justify-between">
-                <p className="text-sm text-emerald-100/70">Available balance</p>
+                <p className="text-sm text-emerald-100/70">
+                  {refreshingBalance
+                    ? 'Updating balance…'
+                    : balanceError
+                      ? 'Last known balance'
+                      : 'Available balance'}
+                </p>
                 <button
-                  onClick={refreshBalance}
+                  onClick={() => refresh()}
                   disabled={refreshingBalance}
                   aria-label="Refresh balance"
                   className="-mr-2 -mt-2 flex h-10 w-10 items-center justify-center rounded-full text-emerald-100/80 hover:bg-white/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/20 disabled:opacity-60"
@@ -153,14 +133,17 @@ export default function Dashboard() {
           </div>
 
           <Card>
-            {transactions.length === 0 ? (
+            {!transactions ? (
+              <p role="status" className="p-6">
+                {error || 'Loading recent transactions…'}
+              </p>
+            ) : transactions.length === 0 ? (
               <div className="px-6 py-10 text-center">
                 <p className="font-medium text-slate-800">No transactions yet</p>
                 <p className="mt-1 text-sm text-slate-500">
-                  Your transfers will show up here.{' '}
-                  <Link to="/transfer" className="font-semibold text-emerald-800 hover:underline">
-                    Send money
-                  </Link>
+                  {account?.demoRecipient
+                    ? 'Try a transfer to demo account ' + account.demoRecipient + '.'
+                    : 'Use a second sandbox account to try your first transfer.'}
                 </p>
               </div>
             ) : (
@@ -168,12 +151,14 @@ export default function Dashboard() {
                 {transactions.map((tx) => {
                   const isOutgoing = tx.senderAccountNumber === account?.accountNumber;
                   const counterparty = isOutgoing ? tx.receiverName : tx.senderName;
-                  const sign = isOutgoing ? '−' : '+';
+                  const sign = tx.status !== 'SUCCESS' ? '' : isOutgoing ? '−' : '+';
                   return (
                     <li key={tx.reference} className="flex items-center gap-3 p-4">
                       <span
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-                          isOutgoing ? 'bg-slate-100 text-slate-600' : 'bg-emerald-50 text-emerald-700'
+                          isOutgoing
+                            ? 'bg-slate-100 text-slate-600'
+                            : 'bg-emerald-50 text-emerald-700'
                         }`}
                       >
                         {isOutgoing ? <ArrowUpIcon /> : <ArrowDownIcon />}

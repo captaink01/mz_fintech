@@ -1,49 +1,54 @@
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const { randomUUID } = require('node:crypto');
+const { rateLimit } = require('express-rate-limit');
 const mongoose = require('mongoose');
+const ApiError = require('./utils/ApiError');
 const errorHandler = require('./middleware/errorHandler');
+const auth = require('./routes/authRoutes');
+const onboarding = require('./routes/onboardingRoutes');
+const accounts = require('./routes/accountRoutes');
+const transfers = require('./routes/transactionRoutes');
 
-const app = express();
-
-// Render (and most hosts) sit behind a proxy
-app.set('trust proxy', 1);
-
-// CLIENT_URL can hold one or more origins, comma-separated, NO trailing slash.
-// e.g. https://bank-app.vercel.app,https://bank.yourportfolio.com
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
-  .split(',')
-  .map((s) => s.trim().replace(/\/$/, ''))
-  .filter(Boolean);
-
-app.use(cors({ origin: allowedOrigins, credentials: true }));
-app.use(express.json());
-
-// Lightweight check — use this as Render's "Health Check Path"
-app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
-});
-
-// Point cron-job.org here every 10 min: keeps Render awake AND
-// touches MongoDB so Atlas never sees the cluster as inactive.
-app.get('/keepalive', async (req, res) => {
-  try {
-    await mongoose.connection.db.admin().ping();
-    res.status(200).json({ status: 'ok', db: 'up', timestamp: new Date().toISOString() });
-  } catch (err) {
-    res.status(503).json({ status: 'error', db: 'down' });
-  }
-});
-
-app.use('/api/auth', require('./routes/authRoutes'));
-app.use('/api/onboarding', require('./routes/onboardingRoutes'));
-app.use('/api/accounts', require('./routes/accountRoutes'));
-app.use('/api/transfers', require('./routes/transactionRoutes'));
-app.use('/api/transactions', require('./routes/transactionRoutes'));
-
-app.use((req, res) => {
-  res.status(404).json({ message: 'Route not found' });
-});
-
-app.use(errorHandler);
-
-module.exports = app;
+function limit(max) {
+  return rateLimit({
+    windowMs: 60_000,
+    limit: max,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (req, res, next) =>
+      next(new ApiError(429, 'Too many requests. Try again in one minute.', 'RATE_LIMITED')),
+  });
+}
+module.exports = function createApp(config, provider) {
+  const app = express();
+  app.locals.provider = provider;
+  app.locals.secret = config.JWT_SECRET;
+  app.set('trust proxy', config.TRUST_PROXY_HOPS);
+  app.use(helmet(), cors({ origin: config.CLIENT_URL }));
+  app.use((req, res, next) => {
+    req.id = randomUUID();
+    res.set({ 'X-Request-Id': req.id, 'Cache-Control': 'no-store' });
+    next();
+  });
+  app.use(express.json({ limit: '12kb' }));
+  app.get('/health', (req, res) => res.json({ status: 'ok' }));
+  app.get(['/ready', '/keepalive'], async (req, res) => {
+    try {
+      await mongoose.connection.db.admin().ping();
+      res.json({ status: 'ok' });
+    } catch {
+      res.status(503).json({ status: 'unavailable' });
+    }
+  });
+  app.post(['/api/auth/register', '/api/auth/login'], limit(12));
+  app.post('/api/transfers', limit(10));
+  app.use('/api/auth', auth);
+  app.use('/api/onboarding', limit(12), onboarding);
+  app.use('/api/accounts', limit(60), accounts);
+  app.use('/api/transfers', limit(90), transfers);
+  app.use((req, res, next) => next(new ApiError(404, 'Route not found', 'NOT_FOUND')));
+  app.use(errorHandler);
+  return app;
+};

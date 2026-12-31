@@ -1,18 +1,19 @@
-const axios = require("axios");
-const jwt = require("jsonwebtoken");
-const ApiError = require("../utils/ApiError");
+const axios = require('axios');
+const jwt = require('jsonwebtoken');
+const ApiError = require('../utils/ApiError');
 
 // ─── Configuration ────────────────────────────────────────────────────────────
 const NIBSS_BASE_URL = process.env.NIBSS_BASE_URL;
 const NIBSS_API_KEY = process.env.NIBSS_API_KEY;
 const NIBSS_API_SECRET = process.env.NIBSS_API_SECRET;
-const TIMEOUT_MS = 40000; // Render cold starts can take 30s+
+const TIMEOUT_MS = 30000; // No automatic replay of writes
 
 // ─── HTTP client ──────────────────────────────────────────────────────────────
 const http = axios.create({
   baseURL: NIBSS_BASE_URL,
   timeout: TIMEOUT_MS,
-  headers: { "Content-Type": "application/json" },
+  maxRedirects: 0,
+  headers: { 'Content-Type': 'application/json' },
 });
 
 // ─── Token cache ──────────────────────────────────────────────────────────────
@@ -26,14 +27,14 @@ let cachedTokenExpiresAt = 0; // ms since epoch
 let inflightTokenRequest = null; // de-dupes concurrent refreshes
 
 async function fetchNewToken() {
-  const { data } = await http.post("/api/auth/token", {
+  const { data } = await http.post('/api/auth/token', {
     apiKey: NIBSS_API_KEY,
     apiSecret: NIBSS_API_SECRET,
   });
 
   const decoded = jwt.decode(data.token);
   if (!decoded || !decoded.exp) {
-    throw new ApiError(502, "NibssByPhoenix returned an unparseable token");
+    throw new ApiError(502, 'NibssByPhoenix returned an unparseable token');
   }
 
   cachedToken = data.token;
@@ -62,7 +63,7 @@ async function getToken() {
 // ─── Request interceptor: attach token to every call ─────────────────────────
 http.interceptors.request.use(async (config) => {
   // The token endpoint itself doesn't need a token.
-  if (config.url === "/api/auth/token") return config;
+  if (config.url === '/api/auth/token') return config;
 
   const token = await getToken();
   config.headers.Authorization = `Bearer ${token}`;
@@ -79,8 +80,9 @@ http.interceptors.response.use(
     // and retry once. Protects against clock skew or a revoked token.
     if (
       error.response?.status === 401 &&
+      config.method === 'get' &&
       !config._retried &&
-      config.url !== "/api/auth/token"
+      config.url !== '/api/auth/token'
     ) {
       config._retried = true;
       cachedToken = null;
@@ -90,25 +92,19 @@ http.interceptors.response.use(
       return http(config);
     }
 
-    if (error.code === "ECONNABORTED") {
-      throw new ApiError(504, "NibssByPhoenix did not respond in time");
+    if (error.code === 'ECONNABORTED') {
+      throw new ApiError(504, 'NibssByPhoenix did not respond in time');
     }
     if (!error.response) {
-      throw new ApiError(502, "Could not reach NibssByPhoenix");
+      throw new ApiError(502, 'Could not reach NibssByPhoenix');
     }
 
     const status = error.response.status;
-    const payload = error.response.data || {};
-    const message =
-      payload.message || payload.error || `NibssByPhoenix error (${status})`;
-
-    if (status === 401 || status === 403) {
-      throw new ApiError(502, "NibssByPhoenix authentication failed");
-    }
-    if (status >= 400 && status < 500) {
-      throw new ApiError(400, message);
-    }
-    throw new ApiError(502, message);
+    if (config.method === 'get' && status === 404)
+      throw new ApiError(404, 'Sandbox record not found', 'PROVIDER_NOT_FOUND');
+    if ([400, 422].includes(status) && config.url !== '/api/auth/token')
+      throw new ApiError(400, 'The sandbox declined this request', 'PROVIDER_DECLINED');
+    throw new ApiError(502, 'Sandbox temporarily unavailable', 'PROVIDER_UNAVAILABLE');
   },
 );
 
@@ -116,29 +112,29 @@ http.interceptors.response.use(
 // One method per Nibss endpoint we use. Each returns OUR shape, not theirs.
 
 async function insertBvn({ bvn, firstName, lastName, dob, phone }) {
-  const { data } = await http.post("/api/insertBvn", {
+  const { data } = await http.post('/api/insertBvn', {
     bvn,
     firstName,
     lastName,
     dob,
     phone,
   });
-  return { message: data.message ?? "BVN created successfully", raw: data };
+  return { message: data.message ?? 'BVN created successfully' };
 }
 
 async function insertNin({ nin, firstName, lastName, dob }) {
-  const { data } = await http.post("/api/insertNin", {
+  const { data } = await http.post('/api/insertNin', {
     nin,
     firstName,
     lastName,
     dob,
   });
-  return { message: data.message ?? "NIN created successfully", raw: data };
+  return { message: data.message ?? 'NIN created successfully' };
 }
 
 async function createAccount({ kycType, kycID, dob }) {
-  const { data } = await http.post("/api/account/create", {
-    kycType: kycType.toLowerCase(), // ← lowercase
+  const { data } = await http.post('/api/account/create', {
+    kycType: kycType.toLowerCase(),
     kycID,
     dob,
   });
@@ -147,7 +143,6 @@ async function createAccount({ kycType, kycID, dob }) {
     accountName: data.account.accountName,
     bankCode: data.account.bankCode,
     balance: data.account.balance,
-    raw: data,
   };
 }
 
@@ -157,7 +152,6 @@ async function nameEnquiry({ accountNumber }) {
     accountNumber: data.accountNumber,
     accountName: data.accountName,
     bankName: data.bankName,
-    raw: data,
   };
 }
 
@@ -166,37 +160,34 @@ async function getBalance({ accountNumber }) {
   return {
     accountNumber: data.accountNumber,
     balance: data.balance,
-    raw: data,
   };
 }
 
 async function initiateTransfer({ from, to, amount }) {
-  // Nibss expects amount as a STRING. Convert here so callers never have to remember.
-  const { data } = await http.post("/api/transfer", {
+  // Preserve the sandbox wire format used by the original integration.
+  const { data } = await http.post('/api/transfer', {
     from,
     to,
     amount: String(amount),
   });
   return {
-    transactionId: data.transactionId,
+    transactionId: data.transactionId ?? data.reference,
     status: data.status,
     amount: data.amount,
     from: data.from,
     to: data.to,
-    raw: data,
   };
 }
 
 async function getTransaction({ transactionId }) {
-  const { data } = await http.get(`/api/transaction/${transactionId}`);
+  const { data } = await http.get(`/api/transaction/${encodeURIComponent(transactionId)}`);
   return {
-    transactionId: data.transactionId,
+    transactionId: data.transactionId ?? data.reference,
     status: data.status,
     amount: data.amount,
     from: data.from,
     to: data.to,
     timestamp: data.timestamp,
-    raw: data,
   };
 }
 

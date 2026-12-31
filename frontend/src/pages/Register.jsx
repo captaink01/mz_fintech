@@ -1,25 +1,27 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import AuthLayout, { ErrorBanner, Field, SubmitButton } from '../components/AuthLayout';
 
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({
-    firstName: '',
-    lastName: '',
-    email: '',
-    phone: '',
+  const [form, setForm] = useState(() => ({
+    firstName: 'Ada',
+    lastName: 'Demo',
+    email: 'ada-' + crypto.randomUUID().slice(0, 8) + '@example.com',
+    phone:
+      '080' + String(crypto.getRandomValues(new Uint32Array(1))[0] % 100000000).padStart(8, '0'),
     password: '',
-    dob: '',
-  });
+    dob: '1996-02-14',
+  }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    setError(''); setBusy(true);
+    setError('');
+    setBusy(true);
     try {
       await register(form);
       navigate('/onboarding');
@@ -34,8 +36,8 @@ export default function Register() {
 
   return (
     <AuthLayout
-      title="Create your account"
-      subtitle="It takes about a minute to get started."
+      title="Create a demo account"
+      subtitle="Use the sample profile below or choose a different example.com address."
       footer={
         <>
           Already have an account?{' '}
@@ -66,7 +68,7 @@ export default function Register() {
         </div>
 
         <Field
-          label="Email"
+          label="Demo email"
           type="email"
           required
           autoComplete="email"
@@ -76,10 +78,10 @@ export default function Register() {
         />
 
         <Field
-          label="Phone number"
+          label="Sample phone number"
           type="tel"
           required
-          autoComplete="tel"
+          autoComplete="off"
           inputMode="tel"
           placeholder="08012345678"
           value={form.phone}
@@ -99,10 +101,10 @@ export default function Register() {
           label="Password"
           type="password"
           required
-          minLength={6}
+          minLength={10}
           autoComplete="new-password"
           placeholder="Create a password"
-          hint="Use at least 6 characters."
+          hint="Use at least 10 characters."
           value={form.password}
           onChange={set('password')}
         />

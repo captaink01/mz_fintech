@@ -1,10 +1,8 @@
 class ApiError extends Error {
-  constructor(statusCode, message) {
+  constructor(statusCode, message, code = 'REQUEST_ERROR') {
     super(message);
     this.statusCode = statusCode;
-    this.isOperational = true; // tells the error handler "this is expected, don't log a stack trace"
-    Error.captureStackTrace(this, this.constructor);
+    this.code = code;
   }
 }
-
 module.exports = ApiError;
