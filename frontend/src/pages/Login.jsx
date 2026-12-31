@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import AuthLayout, { ErrorBanner, Field, SubmitButton } from '../components/AuthLayout';
 
 export default function Login() {
@@ -12,7 +12,8 @@ export default function Login() {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    setError(''); setBusy(true);
+    setError('');
+    setBusy(true);
     try {
       await login(form.email.trim(), form.password);
       navigate('/dashboard');
@@ -31,7 +32,7 @@ export default function Login() {
         <>
           New here?{' '}
           <Link to="/register" className="font-semibold text-emerald-800 hover:underline">
-            Create an account
+            Create a demo account
           </Link>
         </>
       }

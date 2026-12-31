@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
-import { useAuth } from '../context/AuthContext';
-import AuthLayout, { ErrorBanner, Field, SubmitButton } from '../components/AuthLayout';
+import { useAuth } from '../context/auth';
+import AuthLayout, { ErrorBanner, SubmitButton } from '../components/AuthLayout';
 import { PageLoader, CheckIcon } from '../components/AppShell';
 
 export default function Onboarding() {
@@ -12,14 +12,14 @@ export default function Onboarding() {
   const [checkingAccount, setCheckingAccount] = useState(true);
 
   const [kycType, setKycType] = useState('BVN');
-  const [kycValue, setKycValue] = useState('');
+
   const [kycError, setKycError] = useState('');
   const [kycBusy, setKycBusy] = useState(false);
 
   const [accountBusy, setAccountBusy] = useState(false);
   const [accountError, setAccountError] = useState('');
 
-  const isVerified = Boolean(customer?.hasBvn || customer?.hasNin);
+  const isVerified = customer?.isVerified;
 
   // If the user already has an account, skip ahead.
   useEffect(() => {
@@ -30,24 +30,26 @@ export default function Onboarding() {
         if (!cancelled) navigate('/dashboard', { replace: true });
       } catch (err) {
         if (err.response?.status !== 404) {
-          console.warn('[onboarding] account check failed', err.message);
+          if (!cancelled)
+            setAccountError('Could not check your account. Refresh before continuing.');
         }
       } finally {
         if (!cancelled) setCheckingAccount(false);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [navigate]);
 
   const onVerifyKyc = async (e) => {
     e.preventDefault();
-    setKycError(''); setKycBusy(true);
+    setKycError('');
+    setKycBusy(true);
     try {
       const path = kycType === 'BVN' ? '/onboarding/bvn' : '/onboarding/nin';
-      const body = kycType === 'BVN' ? { bvn: kycValue } : { nin: kycValue };
-      const { data } = await api.post(path, body);
+      const { data } = await api.post(path, {});
       updateCustomer(data.customer);
-      setKycValue('');
     } catch (err) {
       setKycError(err.response?.data?.message || 'Verification failed');
     } finally {
@@ -56,7 +58,8 @@ export default function Onboarding() {
   };
 
   const onCreateAccount = async () => {
-    setAccountError(''); setAccountBusy(true);
+    setAccountError('');
+    setAccountBusy(true);
     try {
       await api.post('/accounts');
       navigate('/dashboard', { replace: true });
@@ -74,7 +77,7 @@ export default function Onboarding() {
   return (
     <AuthLayout
       title="Set up your account"
-      subtitle="Verify your identity, then open your bank account."
+      subtitle="Verify a demo identity, then open your bank account."
       footer={
         <button
           type="button"
@@ -89,13 +92,15 @@ export default function Onboarding() {
         {/* ── Step 1: KYC ── */}
         <li className="rounded-2xl border border-slate-200 p-5">
           <div className="flex items-center gap-3">
-            <StepBadge done={isVerified} active={!isVerified}>1</StepBadge>
-            <h2 className="font-semibold text-slate-900">Verify your identity</h2>
+            <StepBadge done={isVerified} active={!isVerified}>
+              1
+            </StepBadge>
+            <h2 className="font-semibold text-slate-900">Verify a demo identity</h2>
           </div>
 
           {isVerified ? (
             <p className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-              Verified with your {customer.hasBvn ? 'BVN' : 'NIN'}.
+              Verified with a generated {customer.hasBvn ? 'BVN' : 'NIN'}.
             </p>
           ) : (
             <form onSubmit={onVerifyKyc} className="mt-4 space-y-4">
@@ -105,7 +110,10 @@ export default function Onboarding() {
                     key={k}
                     type="button"
                     aria-pressed={kycType === k}
-                    onClick={() => { setKycType(k); setKycValue(''); setKycError(''); }}
+                    onClick={() => {
+                      setKycType(k);
+                      setKycError('');
+                    }}
                     className={`h-10 rounded-lg text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/20 ${
                       kycType === k
                         ? 'bg-white text-slate-900 shadow-sm'
@@ -119,24 +127,12 @@ export default function Onboarding() {
 
               <ErrorBanner>{kycError}</ErrorBanner>
 
-              <Field
-                label={`${kycType} (11 digits)`}
-                required
-                inputMode="numeric"
-                pattern="[0-9]{11}"
-                maxLength={11}
-                placeholder={`Enter 11-digit ${kycType}`}
-                inputClassName="font-mono tracking-wide"
-                value={kycValue}
-                onChange={(e) => setKycValue(e.target.value.replace(/\D/g, ''))}
-              />
-
-              <SubmitButton
-                busy={kycBusy}
-                busyText="Verifying…"
-                disabled={kycValue.length !== 11}
-              >
-                Verify {kycType}
+              <p className="text-sm text-slate-600">
+                We generate a fictional 11-digit identifier for this sandbox. Never enter a real BVN
+                or NIN.
+              </p>
+              <SubmitButton busy={kycBusy} busyText="Verifying…">
+                Verify demo {kycType}
               </SubmitButton>
             </form>
           )}
@@ -181,10 +177,12 @@ function StepBadge({ done, active, children }) {
   const tone = done
     ? 'bg-emerald-600 text-white'
     : active
-    ? 'bg-emerald-800 text-white'
-    : 'bg-slate-200 text-slate-600';
+      ? 'bg-emerald-800 text-white'
+      : 'bg-slate-200 text-slate-600';
   return (
-    <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${tone}`}>
+    <span
+      className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${tone}`}
+    >
       {done ? <CheckIcon className="h-4 w-4" /> : children}
     </span>
   );

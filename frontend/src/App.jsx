@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useAuth } from './context/AuthContext';
+import { useAuth } from './context/auth';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -9,13 +9,16 @@ import Transfer from './pages/Transfer';
 import History from './pages/History';
 
 export default function App() {
-  const { customer } = useAuth();
+  const { customer, loading } = useAuth();
+  if (loading)
+    return (
+      <main className="p-8" role="status">
+        Restoring session…
+      </main>
+    );
   return (
     <Routes>
-      <Route
-        path="/"
-        element={<Navigate to={customer ? '/dashboard' : '/login'} replace />}
-      />
+      <Route path="/" element={<Navigate to={customer ? '/dashboard' : '/login'} replace />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route
@@ -28,21 +31,29 @@ export default function App() {
       />
       <Route path="*" element={<Navigate to="/" replace />} />
       <Route
-  path="/onboarding"
-  element={
-    <ProtectedRoute>
-      <Onboarding />
-    </ProtectedRoute>
-  }
-/>
-<Route
-  path="/transfer"
-  element={<ProtectedRoute><Transfer /></ProtectedRoute>}
-/>
-<Route
-  path="/history"
-  element={<ProtectedRoute><History /></ProtectedRoute>}
-/>
+        path="/onboarding"
+        element={
+          <ProtectedRoute>
+            <Onboarding />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/transfer"
+        element={
+          <ProtectedRoute>
+            <Transfer />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/history"
+        element={
+          <ProtectedRoute>
+            <History />
+          </ProtectedRoute>
+        }
+      />
     </Routes>
   );
 }

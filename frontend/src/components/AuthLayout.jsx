@@ -1,44 +1,42 @@
 import { useId, useState } from 'react';
 
-// Change this to your app's name
-export const BRAND = 'Mz Fintech';
+import SandboxNotice from './SandboxNotice';
+const BRAND = 'Mz Fintech';
 
 export default function AuthLayout({ title, subtitle, children, footer }) {
   return (
-    <div className="min-h-screen bg-white lg:grid lg:grid-cols-2">
+    <div className="min-h-screen bg-white lg:grid lg:grid-cols-[46%_1fr]">
       {/* Brand panel (desktop only) */}
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-emerald-950 p-12 text-white lg:flex">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-emerald-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-emerald-400/10 blur-3xl" />
-
-        <div className="relative flex items-center gap-2.5">
-          <Logo />
-          <span className="text-lg font-semibold tracking-tight">{BRAND}</span>
+        <div className="relative flex items-center gap-3 text-xl font-bold tracking-tight">
+          <Logo /> {BRAND}
         </div>
-
-        <div className="relative">
-          {/* Decorative card */}
-          <div className="mb-12 w-80 -rotate-6 rounded-3xl bg-gradient-to-br from-emerald-300 via-emerald-500 to-emerald-700 p-6 shadow-2xl shadow-emerald-950/60">
-            <div className="flex items-start justify-between">
-              <div className="h-8 w-11 rounded-md bg-emerald-950/25" />
-              <span className="text-sm font-semibold text-emerald-950/70">{BRAND}</span>
+        <div className="mx-auto w-full max-w-md py-12">
+          <div
+            aria-hidden="true"
+            className="balance-art relative mb-16 aspect-[1.65] w-[90%] -rotate-6 overflow-hidden rounded-3xl border border-white/25 p-8 text-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <Logo />
+              <span className="text-xs font-medium uppercase tracking-[0.2em]">Sandbox</span>
             </div>
-            <p className="mt-10 font-mono text-lg tracking-widest text-emerald-950/80">
-              •••• •••• •••• 4821
-            </p>
-            <p className="mt-2 text-xs text-emerald-950/60">Valid thru 09/29</p>
+            <div className="absolute bottom-8">
+              <p className="mb-2 text-sm text-emerald-100">Demo balance</p>
+              <p className="text-4xl font-semibold tracking-tight">₦15,000.00</p>
+            </div>
           </div>
-
-          <h2 className="max-w-sm text-4xl font-semibold leading-tight tracking-tight">
-            Money that moves when you do.
+          <h2 className="text-5xl leading-[1.1] font-semibold tracking-tight">
+            Try a transfer.
+            <br />
+            <span className="text-[#b7f5a3]">Follow the funds.</span>
           </h2>
-          <p className="mt-4 max-w-sm text-emerald-100/70">
-            Send, save and pay from one simple place.
+          <p className="mt-5 max-w-sm leading-7 text-emerald-100/85">
+            Open a practice account, verify a recipient and trace a payment from confirmation to
+            receipt.
           </p>
         </div>
-
-        <p className="relative text-sm text-emerald-100/50">
-          © {new Date().getFullYear()} {BRAND}
+        <p className="text-xs tracking-wide text-emerald-100/80">
+          Mz Fintech &nbsp; / &nbsp; Developer sandbox
         </p>
       </aside>
 
@@ -50,6 +48,9 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
             <span className="text-lg font-semibold tracking-tight text-slate-900">{BRAND}</span>
           </div>
 
+          <div className="mb-7 overflow-hidden rounded-xl">
+            <SandboxNotice />
+          </div>
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900">{title}</h1>
           {subtitle && <p className="mt-2 text-slate-500">{subtitle}</p>}
 
@@ -62,18 +63,15 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
   );
 }
 
-export function Logo({ dark = false }) {
+export function Logo() {
   return (
-    <span
-      className={`flex h-9 w-9 items-center justify-center rounded-xl ${
-        dark ? 'bg-emerald-800 text-white' : 'bg-emerald-400 text-emerald-950'
-      }`}
-    >
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M5 19V9l7-5 7 5v10" />
-        <path d="M9 19v-6h6v6" />
-      </svg>
-    </span>
+    <img
+      src="/favicon.svg"
+      alt=""
+      width="40"
+      height="40"
+      className="rounded-xl ring-1 ring-emerald-300/30"
+    />
   );
 }
 
@@ -84,7 +82,16 @@ export function ErrorBanner({ children }) {
       role="alert"
       className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
     >
-      <svg viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg
+        viewBox="0 0 24 24"
+        className="mt-0.5 h-4 w-4 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
         <circle cx="12" cy="12" r="9" />
         <path d="M12 8v5M12 16h.01" />
       </svg>
@@ -96,7 +103,14 @@ export function ErrorBanner({ children }) {
 export const inputClass =
   'block h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-base text-slate-900 placeholder:text-slate-400 transition focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-600/10 disabled:cursor-not-allowed disabled:opacity-60';
 
-export function Field({ label, hint, type = 'text', className = '', inputClassName = '', ...props }) {
+export function Field({
+  label,
+  hint,
+  type = 'text',
+  className = '',
+  inputClassName = '',
+  ...props
+}) {
   const id = useId();
   const [show, setShow] = useState(false);
   const isPassword = type === 'password';
@@ -120,7 +134,16 @@ export function Field({ label, hint, type = 'text', className = '', inputClassNa
             aria-label={show ? 'Hide password' : 'Show password'}
             className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-slate-400 hover:text-slate-700 focus:outline-none focus-visible:text-emerald-700"
           >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
               {show ? (
                 <>
                   <path d="M3 3l18 18" />
@@ -152,8 +175,20 @@ export function SubmitButton({ busy, children, busyText, disabled, type = 'submi
     >
       {busy && (
         <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" className="opacity-25" />
-          <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            strokeWidth="3"
+            className="opacity-25"
+          />
+          <path
+            d="M21 12a9 9 0 00-9-9"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
         </svg>
       )}
       {busy ? busyText : children}
