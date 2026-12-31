@@ -1,5 +1,10 @@
 const express = require('express');
-const { createAccount, getMyAccount, getBalance, nameEnquiry,} = require('../controllers/accountController');
+const {
+  createAccount,
+  getMyAccount,
+  getBalance,
+  nameEnquiry,
+} = require('../controllers/accountController');
 const { protect } = require('../middleware/authMiddleware');
 
 const router = express.Router();

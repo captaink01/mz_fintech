@@ -1,28 +1,25 @@
+const ApiError = require('../utils/ApiError');
 function errorHandler(err, req, res, next) {
-  console.error(err);
-
-  // MongoDB duplicate key — e.g. race condition on email uniqueness
-  if (err.code === 11000) {
-    const field = Object.keys(err.keyPattern)[0];
-    return res.status(409).json({ message: `${field} already exists` });
-  }
-
-  // Mongoose validation errors (required, min, etc.)
-  if (err.name === 'ValidationError') {
-    const messages = Object.values(err.errors).map((e) => e.message);
-    return res.status(400).json({ message: messages.join(', ') });
-  }
-
-  // JWT-specific errors, in case one slips through
-  if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
-    return res.status(401).json({ message: 'Invalid or expired token' });
-  }
-
-  if (err.isOperational) {
-  return res.status(err.statusCode).json({ message: err.message });
+  if (res.headersSent) return next(err);
+  let error = err;
+  if (err.code === 11000) error = new ApiError(409, 'A record already exists', 'DUPLICATE');
+  if (err.type === 'entity.parse.failed' || err.name === 'ValidationError')
+    error = new ApiError(400, 'Invalid request', 'INVALID_INPUT');
+  if (err.type === 'entity.too.large')
+    error = new ApiError(413, 'Request too large', 'BODY_TOO_LARGE');
+  if (!(error instanceof ApiError))
+    error = new ApiError(500, 'Something went wrong', 'INTERNAL_ERROR');
+  if (error.statusCode >= 500)
+    console.error(
+      JSON.stringify({
+        event: 'request_error',
+        requestId: req.id,
+        status: error.statusCode,
+        code: error.code,
+      }),
+    );
+  res
+    .status(error.statusCode)
+    .json({ message: error.message, code: error.code, requestId: req.id });
 }
-
-  res.status(500).json({ message: 'Something went wrong' });
-}
-
 module.exports = errorHandler;
