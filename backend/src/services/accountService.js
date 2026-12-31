@@ -97,6 +97,8 @@ async function findAccount(customer) {
 async function refresh(account, provider) {
   const started = new Date();
   const result = await provider.getBalance({ accountNumber: account.accountNumber });
+  if (result.accountNumber != null && String(result.accountNumber) !== account.accountNumber)
+    throw new ApiError(502, 'Could not confirm account balance', 'INVALID_PROVIDER_DATA');
   const balanceKobo = readBalance(result.balance);
   await Account.updateOne(
     {
@@ -109,7 +111,10 @@ async function refresh(account, provider) {
 }
 async function recipient(accountNumber, provider) {
   const data = await provider.nameEnquiry({ accountNumber });
-  if (!data.accountName || String(data.accountNumber) !== accountNumber)
+  if (
+    !data.accountName ||
+    (data.accountNumber != null && String(data.accountNumber) !== accountNumber)
+  )
     throw new ApiError(502, 'Could not verify this recipient', 'INVALID_PROVIDER_DATA');
   return { accountNumber, accountName: data.accountName, bankName: data.bankName };
 }

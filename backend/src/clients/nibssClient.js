@@ -12,6 +12,7 @@ const TIMEOUT_MS = 30000; // No automatic replay of writes
 const http = axios.create({
   baseURL: NIBSS_BASE_URL,
   timeout: TIMEOUT_MS,
+  maxRedirects: 0,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -163,7 +164,7 @@ async function getBalance({ accountNumber }) {
 }
 
 async function initiateTransfer({ from, to, amount }) {
-  // Nibss expects amount as a STRING. Convert here so callers never have to remember.
+  // Preserve the sandbox wire format used by the original integration.
   const { data } = await http.post('/api/transfer', {
     from,
     to,

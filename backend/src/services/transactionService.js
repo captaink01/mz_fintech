@@ -25,7 +25,7 @@ function outcome(tx, result) {
   if (
     (result.from != null && String(result.from) !== tx.senderAccountNumber) ||
     (result.to != null && String(result.to) !== tx.receiverAccountNumber) ||
-    (result.amount != null && toKobo(result.amount) !== tx.amountKobo) ||
+    (result.amount != null && toKobo(result.amount) !== (tx.amountKobo ?? toKobo(tx.amount))) ||
     (tx.nibssTransactionId &&
       result.transactionId &&
       tx.nibssTransactionId !== String(result.transactionId))

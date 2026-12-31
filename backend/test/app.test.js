@@ -162,3 +162,21 @@ test('logout revokes previous tokens', async () => {
   await auth(api.post('/api/auth/logout'), c).expect(204);
   await auth(api.get('/api/auth/me'), c).expect(401);
 });
+test('a conflicting provider receipt stays pending', async (t) => {
+  t.mock.method(demo.bank, 'initiateTransfer', async () => ({
+    status: 'SUCCESS',
+    amount: '10.00',
+    transactionId: 'other',
+  }));
+  const response = await send().expect(202);
+  assert.equal(response.body.transaction.status, 'PENDING');
+});
+test('an unknown account opening result cannot cause a second provider request', async (t) => {
+  const user = await register({ ...profile, email: 'opening@example.com', phone: '08000000019' });
+  await auth(api.post('/api/onboarding/bvn'), user).send({}).expect(201);
+  const open = t.mock.method(demo.bank, 'createAccount', async () => {
+    throw Error('timeout');
+  });
+  for (let i = 0; i < 2; i++) await auth(api.post('/api/accounts'), user).expect(409);
+  assert.equal(open.mock.callCount(), 1);
+});

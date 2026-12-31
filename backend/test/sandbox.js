@@ -21,6 +21,7 @@ function fakeBank() {
     return account;
   }
   return {
+    demoRecipient: '9999999999',
     calls: 0,
     opened: 0,
     async insertBvn({ bvn, firstName, lastName }) {

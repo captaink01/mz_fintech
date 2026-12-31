@@ -18,7 +18,12 @@ exports.createAccount = async (req, res) => {
   res.status(201).json({ account: accountView(account) });
 };
 exports.getMyAccount = async (req, res) => {
-  res.json({ account: accountView(await accounts.findAccount(req.customer)) });
+  res.json({
+    account: {
+      ...accountView(await accounts.findAccount(req.customer)),
+      demoRecipient: req.app.locals.provider.demoRecipient,
+    },
+  });
 };
 exports.getBalance = async (req, res) => {
   const account = await accounts.findAccount(req.customer);

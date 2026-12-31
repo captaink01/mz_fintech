@@ -1,7 +1,10 @@
 const { z } = require('zod');
 const origin = z
   .url({ protocol: /^https?$/ })
-  .refine((value) => new URL(value).origin === value, 'Use an origin without a trailing slash');
+  .refine(
+    (value) => URL.canParse(value) && new URL(value).origin === value,
+    'Use an origin without a trailing slash',
+  );
 const config = z.object({
   MONGO_URI: z.string().regex(/^mongodb(\+srv)?:\/\/.+/),
   JWT_SECRET: z.string().trim().min(32),

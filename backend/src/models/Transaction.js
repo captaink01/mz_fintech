@@ -6,8 +6,14 @@ const transactionSchema = new mongoose.Schema(
     type: { type: String, enum: ['INTRA_BANK', 'INTER_BANK'], required: true },
     status: { type: String, enum: ['PENDING', 'SUCCESS', 'FAILED'], default: 'PENDING' },
     amount: Number, // Legacy naira records only
-    amountKobo: { type: Number, min: 100, validate: Number.isSafeInteger },
-    idempotencyKey: String,
+    amountKobo: {
+      type: Number,
+      required: true,
+      min: 100,
+      max: 100000000,
+      validate: Number.isSafeInteger,
+    },
+    idempotencyKey: { type: String, required: true },
     nextCheckAt: Date,
     narration: { type: String, default: '' },
 
